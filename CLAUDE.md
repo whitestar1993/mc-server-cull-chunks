@@ -80,6 +80,15 @@ What was verified in the dev sandbox:
 - With the XDG variables set, settings, cache and logs go under the chosen
   directories.
 
+Window behaviour: the base image's Openbox config (`/opt/base/etc/openbox/rc.xml.template`,
+rule `%MAIN_APP_WINDOW_MATCH_CRITERIAS%`) maximizes the main window with no title bar
+when it first appears. Opening a world (`DialogHelper.setWorld`, which shows a
+transparent, application-modal `ProgressDialog`) takes MCA Selector out of the
+maximized state, and it shrinks to its default 800x600. This was reproduced against
+the real base image. The compose file switches that rule to `<decor>yes</decor>`, so
+the user can re-maximize with the title bar's maximize button or a double-click. This
+was verified: after the click the window is back to full screen size.
+
 The full `docker compose build` could not finish in the sandbox: `deb.debian.org` is
 blocked there, and Docker Hub rate-limits it. Inside the sandbox only, a test build
 needs `--network host` and the proxy CA injected. Never put that in the compose file.

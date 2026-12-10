@@ -92,5 +92,8 @@ VNC_PASSWORD=change-me
   set `VNC_PASSWORD` or block the port in the firewall.
 - To open the Nether or the End, open `/world/DIM-1` or `/world/DIM1`, or choose the
   dimension in the open-world dialog. This depends on the world layout.
+- After you open a world, MCA Selector's window shrinks to a smaller size. That
+  comes from MCA Selector itself. Click the **maximize** button at the top right of
+  its title bar, or double-click the title bar, to make it fill the browser again.
 - Works on `amd64` and `arm64` servers.
 - Logs: `docker compose logs -f`.

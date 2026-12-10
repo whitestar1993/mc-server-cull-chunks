@@ -62,6 +62,13 @@ services:
           -jar /opt/mcaselector/mcaselector.jar
         EOF
 
+        # Give the main window a title bar with maximize/close buttons. MCA Selector
+        # drops out of maximized state after opening a world (window shrinks to
+        # 800x600); click maximize or double-click the title bar to fill the screen.
+        RUN sed -i '/MAIN_APP_WINDOW_MATCH_CRITERIAS/,/<\/application>/ s#<decor>no</decor>#<decor>yes</decor>#' \
+              /opt/base/etc/openbox/rc.xml.template && \
+            grep -q '<decor>yes</decor>' /opt/base/etc/openbox/rc.xml.template
+
         RUN set-cont-env APP_NAME "MCA Selector" && \
             set-cont-env APP_VERSION "${MCASELECTOR_VERSION:-2.9}"
     image: mcaselector-web:${MCASELECTOR_VERSION:-2.9}
