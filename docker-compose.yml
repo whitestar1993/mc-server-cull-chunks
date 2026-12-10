@@ -16,8 +16,9 @@ services:
     build:
       context: .
       dockerfile_inline: |
-        # Java 21 runtime (Eclipse Temurin). MCA Selector needs Java 21.
-        FROM eclipse-temurin:21-jre AS jre
+        # Java 21 (Eclipse Temurin). Use the full JDK image: the JRE image lacks the
+        # jdk.unsupported.desktop module that javafx.swing requires.
+        FROM eclipse-temurin:21-jdk AS jre
 
         # Web-based desktop: Xvfb + window manager + VNC + noVNC web UI on port 5800.
         FROM jlesage/baseimage-gui:debian-12-v4
