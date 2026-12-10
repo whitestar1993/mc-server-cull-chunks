@@ -17,9 +17,18 @@ edits the mounted world.
 - **Everything lives in the compose file.** Don't add a separate `Dockerfile`, a
   script, or any other file the user must copy to the server. Put the image build
   inline with `build.dockerfile_inline` (needs Docker Compose v2.17 or newer). Small
-  helper files the image needs, such as `startapp.sh`, are written from inside the
-  inline Dockerfile with `RUN cat <<'EOF' > ...` heredocs, or with the
-  Dockerfile-native `COPY <<EOF` syntax (BuildKit, which Compose v2 uses by default).
+  helper files the image needs, such as `startapp.sh`, are written with the
+  Dockerfile-native `COPY <<'EOF'` heredoc syntax (BuildKit).
+- **No shell `$` variables inside `dockerfile_inline`.** Compose interpolates the
+  inline Dockerfile, and some versions (seen with v5.7) interpolate it a second time
+  at build time. That breaks `$$` escaping, so `$$m` became an empty string.
+  Rules:
+  - For versions, use only Compose variables with defaults, such as
+    `${MCASELECTOR_VERSION:-2.9}`. They resolve to a literal on the first pass.
+  - Pass JVM options through `JDK_JAVA_OPTIONS`, which the `java` launcher reads
+    itself.
+  - Use backticks with `sed` and `xargs` instead of shell variables (see the JavaFX
+    download step).
 - **The world is a volume mount** set when the stack starts, for example
   `${WORLD_DIR:-./world}:/world`. Don't copy the world into the image.
 - **Browser access over plain HTTP** on the Tailscale network. TLS is not needed.
@@ -52,7 +61,28 @@ edits the mounted world.
 - Set heap size with a variable, for example `JAVA_OPTS=-Xmx4g`. Large worlds benefit
   from more memory.
 
-## Recommended architecture
+## Implemented architecture (see `docker-compose.yml`)
+
+Base image `jlesage/baseimage-gui:debian-12-v4`. Java comes from
+`COPY --from=eclipse-temurin:21-jre /opt/java/openjdk`. JavaFX 21 module jars
+(`base`, `graphics`, `controls` and `swing`, with the `linux` or `linux-aarch64`
+classifier picked by `uname -m`) come from Maven Central, and the app runs with
+`--module-path /opt/javafx --add-modules javafx.controls,javafx.swing`. Liberica and
+Zulu were not used because their download hosts are not reachable from the dev
+sandbox. Temurin plus Maven Central gives the same result.
+
+What was verified in the dev sandbox:
+- The JavaFX and MCA Selector URLs download.
+- MCA Selector 2.9 runs with Java 21 and those module jars.
+- The GUI renders under Xvfb with `-Dprism.order=sw`.
+- With the XDG variables set, settings, cache and logs go under the chosen
+  directories.
+
+The full `docker compose build` could not finish in the sandbox: `deb.debian.org` is
+blocked there, and Docker Hub rate-limits it. Inside the sandbox only, a test build
+needs `--network host` and the proxy CA injected. Never put that in the compose file.
+
+## Original design notes
 
 Use **`jlesage/baseimage-gui`** (Debian 12 or Ubuntu variant, v4). It gives you
 Xvfb, a window manager, a VNC server, a noVNC web UI on port **5800** (raw VNC on

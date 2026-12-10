@@ -1,0 +1,92 @@
+# MCA Selector in the browser.
+#
+#   WORLD_DIR=/path/to/world docker compose up -d --build
+#   open http://<server>:5800
+#
+# Stop the Minecraft server and back up the world before editing. See README.md.
+#
+# Note for editing the inline Dockerfile below: Compose substitutes ${...} in it
+# (some versions twice). Only use Compose variables with defaults there, like
+# ${MCASELECTOR_VERSION:-2.9}; never shell variables ($x or $$x).
+
+name: mcaselector
+
+services:
+  mcaselector:
+    build:
+      context: .
+      dockerfile_inline: |
+        # Java 21 runtime (Eclipse Temurin). MCA Selector needs Java 21.
+        FROM eclipse-temurin:21-jre AS jre
+
+        # Web-based desktop: Xvfb + window manager + VNC + noVNC web UI on port 5800.
+        FROM jlesage/baseimage-gui:debian-12-v4
+
+        # Native libraries JavaFX needs (GTK, X11, GL) and fonts.
+        RUN add-pkg \
+              ca-certificates curl \
+              libgtk-3-0 libgl1 libxtst6 libxxf86vm1 libxrender1 libxi6 \
+              libasound2 libfreetype6 fontconfig fonts-dejavu-core
+
+        COPY --from=jre /opt/java/openjdk /opt/java
+
+        # The MCA Selector release jar does not bundle JavaFX: add the JavaFX 21
+        # module jars (natives included) from Maven Central, for this CPU arch.
+        RUN set -eux; \
+            mkdir -p /opt/javafx /opt/mcaselector; \
+            cd /opt/javafx; \
+            printf 'base\ngraphics\ncontrols\nswing\n' \
+              | sed "s#.*#https://repo1.maven.org/maven2/org/openjfx/javafx-&/${JAVAFX_VERSION:-21.0.13}/javafx-&-${JAVAFX_VERSION:-21.0.13}-`uname -m | sed -e s/x86_64/linux/ -e s/aarch64/linux-aarch64/`.jar#" \
+              | xargs -n1 curl -fsSLO; \
+            ls -l /opt/javafx; \
+            curl -fsSL -o /opt/mcaselector/mcaselector.jar \
+              "https://github.com/Querz/mcaselector/releases/download/${MCASELECTOR_VERSION:-2.9}/mcaselector-${MCASELECTOR_VERSION:-2.9}.jar"
+
+        # Launcher used by the base image. Settings, tile cache and logs go to /config.
+        # JVM options (heap size etc.) come from JDK_JAVA_OPTIONS in the environment.
+        COPY --chmod=755 <<'EOF' /startapp.sh
+        #!/bin/sh
+        export HOME=/config
+        export XDG_CONFIG_HOME=/config/xdg/config
+        export XDG_CACHE_HOME=/config/xdg/cache
+        export XDG_DATA_HOME=/config/xdg/data
+        mkdir -p /config/xdg/config /config/xdg/cache /config/xdg/data
+        cd /world 2>/dev/null || cd /config
+        exec /opt/java/bin/java \
+          -Duser.home=/config \
+          -Djavafx.cachedir=/config/xdg/cache/openjfx \
+          -Dprism.order=sw \
+          --module-path /opt/javafx \
+          --add-modules javafx.controls,javafx.swing \
+          -jar /opt/mcaselector/mcaselector.jar
+        EOF
+
+        RUN set-cont-env APP_NAME "MCA Selector" && \
+            set-cont-env APP_VERSION "${MCASELECTOR_VERSION:-2.9}"
+    image: mcaselector-web:${MCASELECTOR_VERSION:-2.9}
+    container_name: mcaselector
+    ports:
+      - "${WEB_PORT:-5800}:5800"       # browser UI (noVNC)
+    volumes:
+      # The Minecraft world folder (the one containing level.dat).
+      - "${WORLD_DIR:-./world}:/world"
+      # MCA Selector settings and tile cache, kept between restarts.
+      - mcaselector-config:/config
+    environment:
+      # Run as the owner of the world files so edited files keep their owner.
+      # Find them with: stat -c '%u %g' /path/to/world
+      USER_ID: "${USER_ID:-1000}"
+      GROUP_ID: "${GROUP_ID:-1000}"
+      # Java heap. Big worlds and big selections like more memory.
+      JDK_JAVA_OPTIONS: "${JAVA_OPTS:--Xmx4g}"
+      DISPLAY_WIDTH: "${DISPLAY_WIDTH:-1920}"
+      DISPLAY_HEIGHT: "${DISPLAY_HEIGHT:-1080}"
+      KEEP_APP_RUNNING: "1"            # reopen MCA Selector if its window is closed
+      DARK_MODE: "${DARK_MODE:-0}"
+      TZ: "${TZ:-Etc/UTC}"
+      # Optional password for the web UI (empty = no password).
+      VNC_PASSWORD: "${VNC_PASSWORD:-}"
+    restart: "no"
+
+volumes:
+  mcaselector-config:
