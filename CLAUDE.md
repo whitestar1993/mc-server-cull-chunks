@@ -64,7 +64,9 @@ edits the mounted world.
 ## Implemented architecture (see `docker-compose.yml`)
 
 Base image `jlesage/baseimage-gui:debian-12-v4`. Java comes from
-`COPY --from=eclipse-temurin:21-jre /opt/java/openjdk`. JavaFX 21 module jars
+`COPY --from=eclipse-temurin:21-jdk /opt/java/openjdk`. Use the **JDK** image,
+not `21-jre`: the JRE image is trimmed and lacks `jdk.unsupported.desktop`, which
+`javafx.swing` requires ("FindException: Module jdk.unsupported.desktop not found"). JavaFX 21 module jars
 (`base`, `graphics`, `controls` and `swing`, with the `linux` or `linux-aarch64`
 classifier picked by `uname -m`) come from Maven Central, and the app runs with
 `--module-path /opt/javafx --add-modules javafx.controls,javafx.swing`. Liberica and
